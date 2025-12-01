@@ -1,7 +1,9 @@
 #include <stdbool.h>
 #include <stdio.h>
+#include <lcd1602_i2c.h>
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
+#include "pico/mutex.h"
 
 #define NUM_OF_SPRINKLERS 3
 #define SOIL_MOISTURE_SENSOR_0 0
@@ -23,39 +25,45 @@
 int waitBeforeNextSensing_s[NUM_OF_SPRINKLERS] = {0, 0, 0};
 bool turnOn[NUM_OF_SPRINKLERS] = {false, false, false};
 
+
 // sensing & watering arrays
 bool isOn[NUM_OF_SPRINKLERS] = {false, false, false};
-
 int wateringPeriodRemaining_s[NUM_OF_SPRINKLERS] = {true, true, true}; // needs locking
+
+//core1 arrays
+int core1WateringTimeRemaining[NUM_OF_SPRINKLERS] = {0, 0, 0};
+bool isOff[NUM_OF_SPRINKLERS] = {true, true, true};
+
+//core 1 initializer
+auto_init_mutex(dataLocker);
 
 void initializePin(int pinNumber, int direction, int toggleDuration);
 void senseSoil();
 bool getSoilCondition(int sensor);
 void manageSprinklers();
-void switchOffSprinkler(int sprinklerIndex);
 void switchOnSprinkler(int sprinklerIndex);
 void senseIntruder();
 void togglePin(uint8_t pin, int toggleCount, int ms_period);
+void updateIsOff(int sprinklerIndex);
+void manageIrrigation();
 
 int main()
 {
     initializePin(PICO_DEFAULT_LED_PIN, GPIO_OUT, 0);
 
-    // soil moisture sensors
+    // soil moisture sensors initialization
     initializePin(SOIL_MOISTURE_SENSOR_0, GPIO_IN, 0);
     initializePin(SOIL_MOISTURE_SENSOR_1, GPIO_IN, 0);
     initializePin(SOIL_MOISTURE_SENSOR_2, GPIO_IN, 0);
 
-    // sprinklers
+    // sprinklers initialization
     initializePin(SPRINKLER_0, GPIO_OUT, 0);
     initializePin(SPRINKLER_1, GPIO_OUT, 0);
     initializePin(SPRINKLER_2, GPIO_OUT, 0);
 
-    //Intruder detection
+    //Intruder detection system initialization
     initializePin(PIR_SENSOR, GPIO_IN, 0);
     initializePin(INTRUDER_ALERT, GPIO_OUT, 0);
-
-
 
     while (true)
     {
@@ -169,6 +177,7 @@ bool getSoilCondition(int sensor)
     return soilDry;
 }
 
+/// @brief Checks whether or not an intruder has been detected and switches on the intruder alert as necessary.
 void senseIntruder()
 {
     bool intruderFound = gpio_get(PIR_SENSOR);
@@ -182,22 +191,15 @@ void senseIntruder()
     }
 }
 
-/// @brief Turns a sprinkler on and waits for a specified time.
+/// @brief Turns a sprinkler on and updates the arrays of the program as necessary.
 /// @param sprinklerIndex the pin that controls the aforementioned sprinkler.
 void switchOnSprinkler(int sprinklerIndex)
 {
     turnOn[sprinklerIndex] = false; //Needs to be done first otherwise offsetting might cause out of range indexing.
+    updateIsOff(sprinklerIndex);
+
     sprinklerIndex += SPRINKLER_0; //used to correctly offset sprinklers.
-
     gpio_put(sprinklerIndex, GPIO_OUT);
-    //multicore_launch_core1(function)
-
-    sleep_ms(100);
-}
-
-void switchOffSprinkler(int sprinklerIndex)
-{
-
 }
 
 /// @brief turns a gpio pin on and off a specified amount of times.
@@ -217,4 +219,60 @@ void togglePin(uint8_t pin, int toggleCount, int ms_period)
         gpio_put(pin, 0);
         sleep_ms(ms_period);
     }
+}
+
+void manageIrrigation() {
+
+
+    while (true) {
+        mutex_enter_blocking(&dataLocker);
+        
+        for (int thisSprinkler = 0; thisSprinkler < NUM_OF_SPRINKLERS; thisSprinkler++) { 
+            if (isOff[thisSprinkler]) {
+                continue;
+            }
+
+            else if (!((bool) core1WateringTimeRemaining[thisSprinkler])) {//when watering time reaches 0 the sprinkler is turned off
+                isOff[thisSprinkler] = true;
+                gpio_put(thisSprinkler, 0);
+            }
+
+            else {  
+            --core1WateringTimeRemaining[thisSprinkler];
+            }
+        }
+
+        //insertLCD stuff.
+
+        mutex_exit(&dataLocker);
+        sleep_ms(1000); //This is what actually ensures 30 seconds pass
+    }
+}
+
+/// @brief Changes the state of the appropriate isOff[] element and launches the core in the process if necessary.
+/// @param sprinklerIndex The index, in the various program arrays, of the sprinkler in question.
+void updateIsOff(int sprinklerIndex) {
+    bool core1NotRunning = true;
+
+    mutex_enter_blocking(&dataLocker); //isOff is an intercore array that will be used here
+    
+    for (int thisSprinkler = 0; thisSprinkler < NUM_OF_SPRINKLERS; thisSprinkler++) { //Checks whether or not core1 is active.
+        
+        if (!isOff[thisSprinkler]) { //all elements of isOff are true when the core is not running at all, otherwise the core is running.
+            core1NotRunning = false;
+            break;
+        }
+
+        else {
+            continue;
+        }
+    }
+
+    core1WateringTimeRemaining[sprinklerIndex] = 30;
+    isOff[sprinklerIndex] = false;
+
+    if (core1NotRunning)
+        multicore_launch_core1(manageIrrigation);
+
+    mutex_exit(&dataLocker);
 }

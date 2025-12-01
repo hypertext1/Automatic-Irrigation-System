@@ -46,7 +46,7 @@ pico_enable_stdio_usb(retry_Irrigation 0)
 
 # Add the standard library to the build
 target_link_libraries(retry_Irrigation
-        pico_stdlib pico_multicore)
+        pico_stdlib pico_multicore hardware_pwm hardware_i2c pico_multicore pico_bootrom)
 
 # Add the standard include files to the build
 target_include_directories(retry_Irrigation PRIVATE
