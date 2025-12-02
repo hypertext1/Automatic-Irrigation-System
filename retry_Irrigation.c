@@ -1,6 +1,8 @@
 #include <stdbool.h>
 #include <stdio.h>
-#include <lcd1602_i2c.h>
+#include <stdlib.h>
+#include <strings.h>
+#include "lcd1602_i2c.h"
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
 #include "pico/mutex.h"
@@ -20,6 +22,13 @@
 #define SPRINKLER_0 19
 #define SPRINKLER_1 20
 #define SPRINKLER_2 21
+
+#define DEFAULT_LCD_ADDRESS 0x27
+#define SDA_PIN 4
+#define SCL_PIN 5
+#define BASE_10_NUM 10
+//i2c instances is i2c0
+
 
 // sensing arrays
 int waitBeforeNextSensing_s[NUM_OF_SPRINKLERS] = {0, 0, 0};
@@ -46,6 +55,7 @@ void senseIntruder();
 void togglePin(uint8_t pin, int toggleCount, int ms_period);
 void updateIsOff(int sprinklerIndex);
 void manageIrrigation();
+void displayMessage(LCD LCDUsed, const char LCDMessage[6], int cursorPosition);
 
 int main()
 {
@@ -64,6 +74,8 @@ int main()
     //Intruder detection system initialization
     initializePin(PIR_SENSOR, GPIO_IN, 0);
     initializePin(INTRUDER_ALERT, GPIO_OUT, 0);
+
+    multicore_launch_core1(manageIrrigation);
 
     while (true)
     {
@@ -222,9 +234,17 @@ void togglePin(uint8_t pin, int toggleCount, int ms_period)
 }
 
 void manageIrrigation() {
+    LCD display;
+    lcd_init(&display, DEFAULT_LCD_ADDRESS, SDA_PIN, SCL_PIN, i2c0);
 
+    //string storage for seconds
+    char stringSeconds1[2];
+    char stringSeconds2[2];
+    char stringSeconds3[2];
 
     while (true) {
+        bool clearLCD = false;
+
         mutex_enter_blocking(&dataLocker);
         
         for (int thisSprinkler = 0; thisSprinkler < NUM_OF_SPRINKLERS; thisSprinkler++) { 
@@ -232,47 +252,67 @@ void manageIrrigation() {
                 continue;
             }
 
-            else if (!((bool) core1WateringTimeRemaining[thisSprinkler])) {//when watering time reaches 0 the sprinkler is turned off
+            else if (!((bool) core1WateringTimeRemaining[thisSprinkler])) {//when watering time reaches 0 the sprinkler is turned off                
                 isOff[thisSprinkler] = true;
                 gpio_put(thisSprinkler, 0);
             }
 
             else {  
-            --core1WateringTimeRemaining[thisSprinkler];
+                --core1WateringTimeRemaining[thisSprinkler];
             }
+
+            if (core1WateringTimeRemaining[thisSprinkler] < 10)
+                clearLCD = true;
         }
 
-        //insertLCD stuff.
-
         mutex_exit(&dataLocker);
+
+        if (clearLCD)
+            lcd_clear(&display);
+
+        //Gets string second values
+        itoa(core1WateringTimeRemaining[0], stringSeconds1, BASE_10_NUM);
+        itoa(core1WateringTimeRemaining[1], stringSeconds2, BASE_10_NUM);
+        itoa(core1WateringTimeRemaining[2], stringSeconds3, BASE_10_NUM);
+
+        //Area 0
+        lcd_set_cursor_pos(&display, 0, 0);
+        lcd_string(&display, "A0: ");
+        lcd_string(&display, stringSeconds1);
+
+        //Area 1
+        lcd_string(&display, " A1: ");
+        lcd_string(&display, stringSeconds2);
+
+        //Area 2
+        lcd_string(&display, " A2: ");
+        lcd_string(&display, stringSeconds3);
+
+        //Show display
+        lcd_set_display(&display, true);
+        
         sleep_ms(1000); //This is what actually ensures 30 seconds pass
+        lcd_clear(&display);
     }
 }
 
-/// @brief Changes the state of the appropriate isOff[] element and launches the core in the process if necessary.
+/// @brief Changes the state of the appropriate isOff[] element.
 /// @param sprinklerIndex The index, in the various program arrays, of the sprinkler in question.
 void updateIsOff(int sprinklerIndex) {
-    bool core1NotRunning = true;
 
     mutex_enter_blocking(&dataLocker); //isOff is an intercore array that will be used here
-    
-    for (int thisSprinkler = 0; thisSprinkler < NUM_OF_SPRINKLERS; thisSprinkler++) { //Checks whether or not core1 is active.
-        
-        if (!isOff[thisSprinkler]) { //all elements of isOff are true when the core is not running at all, otherwise the core is running.
-            core1NotRunning = false;
-            break;
-        }
-
-        else {
-            continue;
-        }
-    }
 
     core1WateringTimeRemaining[sprinklerIndex] = 30;
     isOff[sprinklerIndex] = false;
 
-    if (core1NotRunning)
-        multicore_launch_core1(manageIrrigation);
-
     mutex_exit(&dataLocker);
+}
+
+void displayMessage(LCD LCDUsed, const char LCDMessage[6], int cursorPosition) {
+    static int cursorLocation = 0;
+
+    cursorLocation += cursorPosition;
+
+    lcd_set_cursor_pos(&LCDUsed, 1, cursorLocation);
+    lcd_string(&LCDUsed, LCDMessage);
 }

@@ -35,7 +35,7 @@ pico_sdk_init()
 
 # Add executable. Default name is the project name, version 0.1
 
-add_executable(retry_Irrigation retry_Irrigation.c )
+add_executable(retry_Irrigation retry_Irrigation.c lcd1602_i2c.c lcd1602_i2c.h)
 
 pico_set_program_name(retry_Irrigation "retry_Irrigation")
 pico_set_program_version(retry_Irrigation "0.1")
@@ -46,7 +46,7 @@ pico_enable_stdio_usb(retry_Irrigation 0)
 
 # Add the standard library to the build
 target_link_libraries(retry_Irrigation
-        pico_stdlib pico_multicore hardware_pwm hardware_i2c pico_multicore pico_bootrom)
+        pico_stdlib pico_multicore hardware_pwm hardware_i2c pico_multicore pico_bootrom hardware_pwm)
 
 # Add the standard include files to the build
 target_include_directories(retry_Irrigation PRIVATE
