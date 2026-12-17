@@ -5,6 +5,7 @@
 #include "lcd1602_i2c.h"
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
+#include "hardware/pwm.h"
 #include "pico/mutex.h"
 
 #define NUM_OF_SPRINKLERS 3
@@ -22,6 +23,18 @@
 #define SPRINKLER_0 19
 #define SPRINKLER_1 20
 #define SPRINKLER_2 21
+
+//server Motor
+#define SERVO_PIN 11
+#define ADC_MAX_VALUE 255
+
+//SPIN speeds
+#define SINGLE_SPRINKLER_SPIN ADC_MAX_VALUE * 1
+#define DOUBLE_SPRINKLER_SPIN ADC_MAX_VALUE * 0.66
+#define TRIPLE_SPRINKLER_SPIN ADC_MAX_VALUE * 0.33
+
+int SPIN_SPEED = 0;
+int  SPIN_INCREMENT = ADC_MAX_VALUE * 0.33;
 
 #define DEFAULT_LCD_ADDRESS 0x27
 #define SDA_PIN 4
@@ -75,6 +88,12 @@ int main()
     initializePin(PIR_SENSOR, GPIO_IN, 0);
     initializePin(INTRUDER_ALERT, GPIO_OUT, 0);
 
+    //SERVO initializer
+    initializePin(SERVO_PIN, GPIO_FUNC_PWM, 0);
+    uint sliceNum = (uint) pwm_gpio_to_slice_num(SERVO_PIN);
+
+    //pwm_set_chan_level(sliceNum, PWM_CHAN_A, 240);
+
     multicore_launch_core1(manageIrrigation);
 
     while (true)
@@ -82,7 +101,7 @@ int main()
         senseSoil(); 
         manageSprinklers();
 
-        togglePin(PICO_DEFAULT_LED_PIN, 4, 250);
+        //togglePin(PICO_DEFAULT_LED_PIN, 4, 250);
     }
 }
 
@@ -106,6 +125,15 @@ void initializePin(int pinNumber, int direction, int toggleDuration)
         gpio_set_dir(pinNumber, direction);
 
         togglePin(PICO_DEFAULT_LED_PIN, 2, toggleDuration);
+    }
+
+    else if (direction == GPIO_FUNC_PWM) {
+        gpio_set_function(pinNumber, GPIO_FUNC_PWM);
+        uint sliceNum = (uint) pwm_gpio_to_slice_num(pinNumber);
+
+        pwm_set_wrap(sliceNum, ADC_MAX_VALUE);
+        pwm_set_enabled(sliceNum, true);
+        pwm_set_chan_level(sliceNum, PWM_CHAN_A, 0);
     }
 }
 
@@ -136,7 +164,7 @@ void senseSoil()
     }
 }
 
-/// @brief Handles reaction to sensor data by switching on sprinklers if needed.
+/// @brief Handles reaction to sensor data by switching on sprinkklers if needed.
 void manageSprinklers()
 {
     for (int thisSprinkler = 0; thisSprinkler < NUM_OF_SPRINKLERS; thisSprinkler++)
@@ -254,7 +282,15 @@ void manageIrrigation() {
 
             else if (!((bool) core1WateringTimeRemaining[thisSprinkler])) {//when watering time reaches 0 the sprinkler is turned off                
                 isOff[thisSprinkler] = true;
-                gpio_put(thisSprinkler, 0);
+                thisSprinkler += SPRINKLER_0;
+
+                gpio_put(thisSprinkler, GPIO_IN);
+
+                thisSprinkler -= SPRINKLER_0;
+                SPIN_SPEED -= SPIN_INCREMENT;
+                uint sliceNum = pwm_gpio_to_slice_num(SERVO_PIN);
+                pwm_set_chan_level(sliceNum, PWM_CHAN_A, SPIN_SPEED);
+                pwm_set_enabled(sliceNum, true);
             }
 
             else {  
@@ -263,6 +299,13 @@ void manageIrrigation() {
 
             if (core1WateringTimeRemaining[thisSprinkler] < 10)
                 clearLCD = true;
+
+            if (core1WateringTimeRemaining[thisSprinkler] == 29) {
+                SPIN_SPEED += SPIN_INCREMENT;
+                uint sliceNum = pwm_gpio_to_slice_num(SERVO_PIN);
+                pwm_set_chan_level(sliceNum, PWM_CHAN_A, SPIN_SPEED);
+                pwm_set_enabled(sliceNum, true);
+            }
         }
 
         mutex_exit(&dataLocker);
@@ -292,7 +335,6 @@ void manageIrrigation() {
         lcd_set_display(&display, true);
         
         sleep_ms(1000); //This is what actually ensures 30 seconds pass
-        lcd_clear(&display);
     }
 }
 
