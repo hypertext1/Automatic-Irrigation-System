@@ -13,11 +13,7 @@
 ## Demo
 
 <!-- BEGIN YOUTUBE-CARDS -->
-
 <!-- END YOUTUBE-CARDS -->
-
-
-
 
 ## System Architecture
 
