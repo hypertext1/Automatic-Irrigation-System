@@ -3,18 +3,14 @@
 <div>
  <p>A working prototype of a multi-core automated irrigation system designed to monitor soil moisture through sensors. It initiates watering of a particular area when the soil is considered "dry". The code for the system was loaded onto a Raspberry Pi Pico that controls all other electronics through a combination of code and general-purpose input/output (GPIO) pins.</p>
 </div>
-<br>
-<div align="center" >
- <img src="images/setupImage 1.png" alt="An image showing one of the sprinklers of the system" height="300">
-</div>
-<br>
-<p><strong>Note:</strong> The above image is an AI-enhanched image of one of the frames of the demo video shown below so as to improve the picture quality and try and make it more clear and visible.</p>
 
 ## Demo
-
+ 
 <!-- BEGIN YOUTUBE-CARDS -->
 [![Irrigation System Demonstration](https://ytcards.demolab.com/?id=tojR8nIXXlA&title=Irrigation+System+Demonstration&lang=en&timestamp=1797512993&background_color=%230d1117&title_color=%23ffffff&stats_color=%23dedede&max_title_lines=1&width=250&border_radius=5 "Irrigation System Demonstration")](https://www.youtube.com/watch?v=tojR8nIXXlA)
 <!-- END YOUTUBE-CARDS -->
+
+<p><strong>Note:</strong> The above image is a video thumbnail, please click the image to view the demo</p>
 
 ## System Architecture
 
@@ -23,6 +19,15 @@
 * The secondary core is activated on system launch and runs continuously to manage irrigation activity.
 * The secondary core manages the LCD display, watering countdowns, and switching off the water pumps once irrigation is completed.
 * The 2 cores use a mutex to control access to the shared watering state, preventing race conditions.
+
+
+## Technologies Used
+
+<div>
+  <img alt="C" width="30px" style="padding-right:10px;" src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/c/c-original.svg" />
+ <span>&nbsp;&nbsp;&nbsp;</span>
+  <img alt="C" width="30px" style="padding-right:10px;" src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/cplusplus/cplusplus-plain.svg" />   
+</div>
 
 ## Features
 
@@ -50,9 +55,6 @@
 * When an intruder is detected, it activates the GPIO pin that controls the intruder alert.
 * It then switches on the GPIO pin associated with a buzzer that indicates an intruder.
 * Once an intruder is no longer detected, the main core deactivates the buzzer.
-
-## Tech Stack
-
 
 ## Known Issues
 
