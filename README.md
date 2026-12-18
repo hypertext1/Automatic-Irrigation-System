@@ -21,13 +21,12 @@
 * The 2 cores use a mutex to control access to the shared watering state, preventing race conditions.
 
 
-## Technologies Used
+## Technologies & Tools
 
-<div>
-  <img alt="C" width="30px" style="padding-right:10px;" src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/c/c-original.svg" />
- <span>&nbsp;&nbsp;&nbsp;</span>
-  <img alt="C" width="30px" style="padding-right:10px;" src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/cplusplus/cplusplus-plain.svg" />   
-</div>
+* C
+* C++
+* Raspberry Pi Pico
+* VS Code
 
 ## Features
 
